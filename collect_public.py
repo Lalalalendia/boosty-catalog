@@ -16,7 +16,8 @@ UA = "CreatorCatalogResearch/1.0"
 MIN_DELAY = 3.0
 MAX_BYTES = 8_000_000
 SLUG = re.compile(r"[A-Za-z0-9_.-]{1,128}")
-COUNTS = re.compile(r"(?i)(?<![\d.,])(\d{1,3}(?:[ \u00a0\u202f,]\d{3})+|\d+)\s+(?:subscribers|подписчик(?:ов|а)?)\b")
+COUNTS = re.compile(r"(?i)(?<![\d.,])(\d{1,3}(?:[ \u00a0\u202f,]\d{3})+|\d+)\s*(?:subscribers?|подписчик(?:ов|а)?)\b")
+APPROX_COUNTS = re.compile(r"(?i)(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(k|тыс\.?|m|млн\.?)\s*(?:subscribers?|подписчик(?:ов|а)?)\b")
 PRICES = re.compile(r"(?i)(?:[$€₽]\s*[\d.,]+|[\d.,]+\s*(?:руб\.?|RUB|USD|EUR))\s*(?:per month|/\s*мес\.?|в месяц)")
 EMAIL = re.compile(r"(?i)\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b")
 PHONE = re.compile(r"(?<!\w)\+\d[\d ()-]{8,}\d")
@@ -72,16 +73,19 @@ def parse_profile(body):
     visible = "\n".join(s.strip() for s in "".join(p.parts).splitlines() if s.strip())
     title = clean("".join(p.title_parts), 200)
     counts = sorted(set(int(re.sub(r"[,\s]", "", s)) for s in COUNTS.findall(visible)))
+    approximate = sorted(set(round(float(n.replace(",", ".")) * (1000000 if unit.lower().startswith(("m","млн")) else 1000)) for n,unit in APPROX_COUNTS.findall(visible)))
     rates = list(dict.fromkeys(" ".join(s.split()) for s in PRICES.findall(visible)))[:50]
     identity = bool(p.meta.get("og:title") and title and (
-        "exclusive content on boosty" in title.lower() or rates or counts))
+        "exclusive content on boosty" in title.lower() or rates or counts or approximate))
     return {
-        "status": "public_metadata_observed" if identity and (rates or counts) else
+        "status": "public_metadata_observed" if identity and (rates or counts or approximate) else
                   "metadata_only" if identity else "unverified_html",
         "title": title,
         "public_description": p.meta.get("og:description"),
         "public_display_name": p.meta.get("og:title"),
         "subscriber_counts_observed": counts[:10],
+        "subscriber_counts_approximate": approximate[:10],
+        "subscribers_approximate": approximate[0] if identity and not counts and len(approximate)==1 else None,
         "subscribers_total": counts[0] if identity and len(counts) == 1 else None,
         "subscription_price_text": rates if identity else [],
         "paid_subscribers": None,
