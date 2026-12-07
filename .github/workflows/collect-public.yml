@@ -7,11 +7,11 @@ on:
     inputs:
       limit:
         description: 'Maximum profiles to attempt'
-        default: '120'
+        default: '2317'
         required: true
       queue:
         description: 'Repository path to a plain list of public blog identifiers'
-        default: 'public_catalog_batch_002.txt'
+        default: 'public_queue_004.txt'
         required: true
 permissions:
   contents: read
@@ -30,13 +30,13 @@ jobs:
         run: python3 -m unittest -v test_collect_public.py
       - name: Collect sequentially
         env:
-          MAX_PROFILES: ${{ inputs.limit || '120' }}
-          QUEUE_PATH: ${{ inputs.queue || 'public_catalog_batch_002.txt' }}
+          MAX_PROFILES: ${{ inputs.limit || '2317' }}
+          QUEUE_PATH: ${{ inputs.queue || 'public_queue_004.txt' }}
         run: python3 collect_public.py --queue "$QUEUE_PATH" --limit "$MAX_PROFILES" --out batch_out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: boosty-public-batch-002
+          name: boosty-public-batch-004
           path: batch_out/
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 30
