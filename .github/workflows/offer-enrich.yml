@@ -1,0 +1,30 @@
+name: Boosty full offer enrichment
+on:
+  push:
+    paths:
+      - '.github/workflows/offer-enrich.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: boosty-public-collection
+  cancel-in-progress: false
+jobs:
+  enrich:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run unit tests
+        run: python3 -m unittest -v test_collect_public.py test_offer_layout_pilot.py test_offer_enrich.py
+      - name: Validate pilot then enrich public subscription cards
+        run: python3 offer_enrich.py --queue public_offer_queue_v8.txt --out offers_out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boosty-offer-enrichment-v8
+          path: offers_out/
+          if-no-files-found: warn
+          retention-days: 30
