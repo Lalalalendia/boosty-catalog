@@ -1,0 +1,30 @@
+name: Boosty official catalog discovery
+on:
+  push:
+    paths:
+      - '.github/workflows/discover-public.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: boosty-public-collection
+  cancel-in-progress: false
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run unit tests
+        run: python3 -m unittest -v test_collect_public.py test_discover_public.py
+      - name: Discover and collect public profiles
+        run: python3 discover_public.py --limit 400 --out discovery_out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boosty-public-discovery-003
+          path: discovery_out/
+          if-no-files-found: warn
+          retention-days: 7
