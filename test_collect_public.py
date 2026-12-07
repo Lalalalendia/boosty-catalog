@@ -10,6 +10,13 @@ class Tests(unittest.TestCase):
         self.assertEqual(r["subscribers_total"],22675)
         self.assertEqual(r["subscription_price_text"],["$1.15 per month"])
         self.assertIsNone(r["revenue"])
+    def test_adjacent_label(self):
+        r=parse_profile('<title>A - exclusive content on Boosty</title><meta property="og:title" content="A"><span>22675</span><span>subscribers</span>')
+        self.assertEqual(r["subscribers_total"],22675)
+    def test_rounded_count(self):
+        r=parse_profile('<title>A - exclusive content on Boosty</title><meta property="og:title" content="A"><div>3.8K subscribers</div>')
+        self.assertEqual(r["subscribers_approximate"],3800)
+        self.assertIsNone(r["subscribers_total"])
     def test_ambiguous(self):
         r=parse_profile('<title>A - exclusive content on Boosty</title><meta property="og:title" content="A"><div>123 subscribers</div><div>45 subscribers</div>')
         self.assertIsNone(r["subscribers_total"])
