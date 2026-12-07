@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - '.github/workflows/offer-layout-pilot.yml'
+      - 'offer_layout_pilot.py'
+      - 'test_offer_layout_pilot.py'
   workflow_dispatch:
 permissions:
   contents: read
