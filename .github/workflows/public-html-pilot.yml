@@ -1,0 +1,28 @@
+name: Boosty public HTML pilot
+on:
+  push:
+    paths:
+      - '.github/workflows/public-html-pilot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: boosty-public-html-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test parser
+        run: python3 -m unittest -v test_public_html_pilot.py
+      - name: Run bounded public HTML pilot
+        run: python3 public_html_pilot.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-html-pilot
+          path: pilot/html-pilot.json
+          if-no-files-found: warn
+          retention-days: 7
