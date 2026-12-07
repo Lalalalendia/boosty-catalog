@@ -1,0 +1,120 @@
+name: Boosty connectivity pilot
+on:
+  push:
+    paths:
+      - '.github/workflows/boosty-pilot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: boosty-connectivity-pilot
+  cancel-in-progress: false
+jobs:
+  connectivity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe public entry points
+        shell: bash
+        run: |
+          mkdir -p pilot
+          python3 - <<'PY'
+          import datetime, json, socket, time, urllib.error, urllib.parse, urllib.request, urllib.robotparser
+          from html.parser import HTMLParser
+          from pathlib import Path
+          UA = "CreatorCatalogResearch/1.0"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          result = {"observed_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                    "mode":"connectivity_and_public_entry_point_only","dns":{},"requests":[],
+                    "bulk_collection_started":False}
+          stopped = False
+          def get(url):
+              global stopped
+              item = {"url":url}
+              body = b""
+              try:
+                  req = urllib.request.Request(url,headers={"User-Agent":UA,"Accept":"text/html,text/plain,application/json"})
+                  with opener.open(req,timeout=15) as resp:
+                      item.update(http_status=resp.status,content_type=resp.headers.get("Content-Type",""))
+                      body = resp.read(1000001)
+                      item["truncated"] = len(body)>1000000
+                      item["bytes_read"] = min(len(body),1000000)
+                      body=body[:1000000]
+              except urllib.error.HTTPError as e:
+                  item["http_status"]=e.code
+                  if e.code in (401,403,429):
+                      stopped=True
+                      item["stop_reason"]="access restriction or rate limit"
+              except Exception as e:
+                  item["error_type"]=type(e).__name__
+              result["requests"].append(item)
+              print(json.dumps(item),flush=True)
+              return item,body
+          for host in ("boosty.to","api.boosty.to"):
+              try:
+                  socket.getaddrinfo(host,443)
+                  result["dns"][host]="resolved"
+              except OSError as e:
+                  result["dns"][host]=type(e).__name__
+          robots={}
+          for origin in ("https://boosty.to","https://api.boosty.to"):
+              if stopped:
+                  break
+              if result["dns"][urllib.parse.urlsplit(origin).hostname]!="resolved":
+                  continue
+              item,body=get(origin+"/robots.txt")
+              txt=body.decode("utf-8","replace")
+              if item.get("http_status")==200 and not item.get("truncated") and "user-agent:" in txt.lower() and "<html" not in txt.lower():
+                  policy=urllib.robotparser.RobotFileParser()
+                  policy.parse(txt.splitlines())
+                  robots[origin]=policy
+                  item["robots_parsed"]=True
+                  item["crawl_delay"]=policy.crawl_delay(UA) or policy.crawl_delay("*")
+                  item["request_rate"]=str(policy.request_rate(UA) or policy.request_rate("*"))
+              else:
+                  item["robots_parsed"]=False
+              time.sleep(5)
+          origin="https://boosty.to"
+          policy=robots.get(origin)
+          if not stopped and policy:
+              target=origin+"/app/offer/user"
+              result["terms_page_allowed_by_robots"]=policy.can_fetch(UA,target)
+              if result["terms_page_allowed_by_robots"]:
+                  rate=policy.request_rate(UA) or policy.request_rate("*")
+                  delay=max(5,policy.crawl_delay(UA) or policy.crawl_delay("*") or 0,rate.seconds/rate.requests if rate and rate.requests else 0)
+                  if delay<=30:
+                      time.sleep(delay)
+                      item,body=get(target)
+                      class Meta(HTMLParser):
+                          def __init__(self):
+                              super().__init__(); self.title=False; self.parts=[]
+                          def handle_starttag(self,tag,attrs):
+                              if tag=="title": self.title=True
+                          def handle_endtag(self,tag):
+                              if tag=="title": self.title=False
+                          def handle_data(self,data):
+                              if self.title: self.parts.append(data)
+                      parser=Meta()
+                      parser.feed(body.decode("utf-8","replace"))
+                      item["html_title"]="".join(parser.parts)[:200]
+                  else:
+                      result["terms_probe_skipped"]="crawl delay exceeds pilot budget"
+          result["public_blog_allowed_by_robots"]=bool(policy and policy.can_fetch(UA,origin+"/boosty"))
+          api_policy=robots.get("https://api.boosty.to")
+          result["public_api_path_allowed_by_robots"]=bool(api_policy and api_policy.can_fetch(UA,"https://api.boosty.to/v1/blog/boosty"))
+          result["terms_permission_reviewed"]=False
+          result["next_step"]="Review terms/permission before bulk or internal API collection. Robots allowance alone is not permission."
+          Path("pilot/connectivity.json").write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          print(json.dumps(result,indent=2),flush=True)
+          PY
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boosty-connectivity
+          path: pilot/connectivity.json
+          if-no-files-found: error
+          retention-days: 7
