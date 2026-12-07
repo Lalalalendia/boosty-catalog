@@ -1,0 +1,42 @@
+name: Boosty sequential public collection
+on:
+  push:
+    paths:
+      - '.github/workflows/collect-public.yml'
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Maximum profiles to attempt'
+        default: '100'
+        required: true
+      queue:
+        description: 'Repository path to a plain list of public blog identifiers'
+        default: 'public_seed.txt'
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: boosty-public-collection
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run unit tests
+        run: python3 -m unittest -v test_collect_public.py
+      - name: Collect sequentially
+        env:
+          MAX_PROFILES: ${{ inputs.limit || '100' }}
+          QUEUE_PATH: ${{ inputs.queue || 'public_seed.txt' }}
+        run: python3 collect_public.py --queue "$QUEUE_PATH" --limit "$MAX_PROFILES" --out batch_out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boosty-public-batch
+          path: batch_out/
+          if-no-files-found: warn
+          retention-days: 7
