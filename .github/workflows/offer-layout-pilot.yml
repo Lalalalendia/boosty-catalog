@@ -1,0 +1,30 @@
+name: Boosty subscription layout pilot
+on:
+  push:
+    paths:
+      - '.github/workflows/offer-layout-pilot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: boosty-public-collection
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test extraction
+        run: python3 -m unittest -v test_collect_public.py test_offer_layout_pilot.py
+      - name: Inspect public offer structure
+        run: python3 offer_layout_pilot.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boosty-offer-layout-pilot
+          path: offer_pilot_out/
+          if-no-files-found: warn
+          retention-days: 30
