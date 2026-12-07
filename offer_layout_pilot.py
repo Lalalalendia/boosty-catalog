@@ -99,7 +99,7 @@ def classify_layout(body):
             if len(p.text)>700 or list(dict.fromkeys(PRICES.findall(p.text)))!=[price]:continue
             heading=next((x for x in p.headings if x!=price and not PRICES.search(x) and not SECTION.fullmatch(x)),None)
             explicit=bool(CARD_HINT.search(p.hint()))
-            if heading and p is not n:
+            if heading:
                 candidates.append((2 if explicit else 1,p,heading))
         if candidates:
             score,scope,heading=max(candidates,key=lambda x:(x[0],len(x[1].text)))
