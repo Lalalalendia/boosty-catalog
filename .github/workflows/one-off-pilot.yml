@@ -1,0 +1,30 @@
+name: Boosty one-off offer layout pilot
+on:
+  push:
+    paths:
+      - '.github/workflows/one-off-pilot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: boosty-public-collection
+  cancel-in-progress: false
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run unit tests
+        run: python3 -m unittest -v test_collect_public.py test_offer_layout_pilot.py test_offer_enrich.py test_one_off_pilot.py
+      - name: Inspect visible one-off offer structure
+        run: python3 one_off_pilot.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boosty-one-off-layout-pilot
+          path: one_off_pilot_out/
+          if-no-files-found: warn
+          retention-days: 30
